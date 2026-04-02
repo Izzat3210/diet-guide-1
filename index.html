@@ -67,7 +67,7 @@ tr.opa{background:#e8f5e9!important;opacity:0.75}
 tr.opd{opacity:0.15;pointer-events:none;transition:opacity 0.3s}
 .ac{white-space:nowrap}
 .badge{padding:2px 7px;border-radius:10px;font-size:0.71em;font-weight:bold;white-space:nowrap;display:inline-block}
-.bs{background:#d4edda;color:#155724}.bp{background:#d1ecf1;color:#0c5460}.bm{background:#fff3cd;color:#856404}.ba{background:#f8d7da;color:#721c24}
+.bs{background:#d4edda;color:#155724}.bp{background:#d1ecf1;color:#0c5460}.bm{background:#fff3cd;color:#856404}.ba{background:#f8d7da;color:#721c24}.b4{background:#ffe0b2;color:#bf360c}.bt{background:#ede7f6;color:#4527a0}
 .nbox{background:#fff8e1;border-left:4px solid #f4a500;padding:8px 12px;border-radius:4px;font-size:0.79em;line-height:1.6;margin-bottom:10px}
 .abox{background:#fde8e8;border-left:4px solid #c62828;padding:8px 12px;border-radius:4px;font-size:0.79em;line-height:1.6;margin-bottom:10px}
 .ibox{background:#e3f2fd;border-left:4px solid #1976d2;padding:8px 12px;border-radius:4px;font-size:0.78em;line-height:1.6;margin-bottom:10px}
@@ -200,8 +200,8 @@ var TCFG = {
   Elakkan:    {icon:'🚫',nt:'a',note:'⛔ Semua dalam senarai ini perlu dielakkan sepenuhnya — bukan sekadar dikurangkan.'},
   Jadual:     {icon:'📅',nt:'n',note:'💡 Makan 5-6 kali kecil sehari lebih baik dari 3 kali besar. Kunyah perlahan.'}
 };
-var FASA_O=['Fasa 1 ✓','Fasa 1 kecil','Fasa 2 ✓','Fasa 2 →','Fasa 2 kecil','Sederhana','Hadkan','Elakkan ✗'];
-var STAT_O=['✓ Terbaik','✓ Sangat Baik','Fasa 2 ✓','Sederhana','✗ ELAKKAN','✗ ELAKKAN SELAMANYA'];
+var FASA_O=['Fasa 1','Fasa 2','Fasa 3','Fasa 4','Sederhana','Hadkan','Elakkan','Tambahan'];
+var STAT_O=['Terbaik','Sangat Baik','Fasa 2','Sederhana','ELAKKAN','ELAKKAN SELAMANYA'];
 
 var allData={}, activeId=null, canEdit=false, curM={}, sMat=[], supClose=false, syncQ=[], syncing=false;
 
@@ -211,6 +211,7 @@ function gvizFetch(sid, shName) {
     var cb = '_gv' + Date.now().toString(36) + Math.random().toString(36).substr(2,4);
     var url = 'https://docs.google.com/spreadsheets/d/' + sid
       + '/gviz/tq?tqx=out:json;responseHandler:' + cb
+      + '&headers=0'
       + '&sheet=' + encodeURIComponent(shName)
       + '&t=' + Date.now();
     var timer = setTimeout(function(){ cleanup(); reject(new Error('Timeout — semak internet')); }, 12000);
@@ -228,13 +229,17 @@ function gvizFetch(sid, shName) {
       }
       try {
         var t = resp.table;
-        var headers = t.cols.map(function(c){ return (c.label || c.id || '').toString(); });
-        var rows = (t.rows || []).map(function(r) {
+        // headers=0 returns ALL rows as data including row 1 (the header row).
+        // We extract row 0 as headers manually — this is the only reliable way
+        // to get actual header text across all browsers including iPhone Safari.
+        var allRows = (t.rows || []).map(function(r) {
           return (r.c || []).map(function(cell) {
             if(!cell || cell.v == null) return '';
             return cell.f != null ? String(cell.f) : String(cell.v);
           });
         });
+        var headers = allRows[0] || [];
+        var rows = allRows.slice(1);
         resolve({headers:headers, rows:rows});
       } catch(e) { reject(e); }
     };
@@ -356,10 +361,12 @@ function buildTab(name, cfg) {
     + '<div class="' + bc + '">' + cfg.note + '</div>';
   if(name === 'Jadual') return h + buildJadual(hdr, rows, name);
   h += '<div class="legend">'
-    + '<span><span class="badge bs">Fasa 1 ✓</span> Selamat</span>'
-    + '<span><span class="badge bp">Fasa 2 →</span> Selepas bilirubin turun</span>'
-    + '<span><span class="badge bm">Sederhana</span></span>'
-    + '<span><span class="badge ba">Elakkan ✗</span></span>'
+    + '<span><span class="badge bs">Fasa 1</span> Paling selamat</span>'
+    + '<span><span class="badge bp">Fasa 2</span></span>'
+    + '<span><span class="badge bm">Fasa 3</span></span>'
+    + '<span><span class="badge b4">Fasa 4 / Hadkan</span></span>'
+    + '<span><span class="badge ba">Elakkan</span></span>'
+    + '<span><span class="badge bt">Tambahan</span></span>'
     + '</div>';
   return h + buildTbl(name, hdr, rows);
 }
@@ -598,10 +605,14 @@ document.addEventListener('DOMContentLoaded', function(){
 
 /* ── BADGE ── */
 function mkBadge(v) {
-  var s=(v||'').toString().toLowerCase(),c='bm';
-  if(s.indexOf('fasa 1')>=0||s.indexOf('terbaik')>=0||s.indexOf('sangat baik')>=0) c='bs';
+  var s=(v||'').toString().toLowerCase().trim(),c='bm';
+  if(s==='fasa 1'||s==='fasa 1 ✓'||s.indexOf('terbaik')>=0||s.indexOf('sangat baik')>=0) c='bs';
+  else if(s==='fasa 2'||s==='fasa 2 ✓'||s==='fasa 2 →') c='bp';
+  else if(s==='fasa 3'||s==='fasa 1 kecil') c='bm';
+  else if(s==='fasa 4'||s==='fasa 2 kecil'||s==='hadkan') c='b4';
+  else if(s==='sederhana') c='bm';
   else if(s.indexOf('elakkan')>=0||s.charAt(0)==='✗') c='ba';
-  else if(s.indexOf('fasa 2')>=0) c='bp';
+  else if(s==='tambahan') c='bt';
   return '<span class="badge '+c+'">'+eh(v)+'</span>';
 }
 
